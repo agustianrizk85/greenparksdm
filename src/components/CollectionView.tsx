@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { Rec } from "../types";
 import { cellText, DATE_KEYS, fdate, SCHEMAS, STATUS_KEYS, TITLES } from "../lib/schema";
+import { downloadXlsx } from "../lib/xlsx";
+import type { Cell } from "../lib/xlsx";
 import { Badge } from "./ui";
 import { Icon } from "./Icon";
 import { RecordForm } from "./RecordForm";
@@ -38,12 +40,36 @@ export function CollectionView({
     if (window.confirm(`Hapus data ini? Tindakan tidak bisa dibatalkan.`)) await onDelete(collection, r.id);
   };
 
+  /** Map a record field to an Excel cell (numbers stay numeric). */
+  const exportCell = (f: (typeof schema)[number], r: Rec): Cell => {
+    const v = r[f.key];
+    if (v === null || v === undefined || v === "") return "";
+    if (f.key === "projectId") {
+      const p = projects.find((x) => x.id === v);
+      return p ? p.code || p.name : String(v);
+    }
+    if (DATE_KEYS.has(f.key)) return fdate(v as string);
+    if (f.key === "valid") return v === true || v === "true" ? "Valid" : "Belum";
+    if (f.type === "number") return Number(v);
+    return String(v);
+  };
+
+  const onExport = () => {
+    const title = TITLES[collection] ?? collection;
+    const columns = schema.map((f) => f.label);
+    const data: Cell[][] = rows.map((r) => schema.map((f) => exportCell(f, r)));
+    downloadXlsx(`SDM-${title}`, columns, data, title.slice(0, 31));
+  };
+
   return (
     <div className="adm-section">
       <div className="adm-section-h">
         <h2>{TITLES[collection] ?? collection}</h2>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <span className="adm-count">{rows.length} data</span>
+          <button className="adm-btn ghost" onClick={onExport} disabled={rows.length === 0} title="Unduh sebagai file Excel (.xlsx)">
+            <Icon name="grid" size={15} /> Excel
+          </button>
           {isAdmin && (
             <button className="adm-btn primary" onClick={() => setEditing(null)}>
               <Icon name="plus" size={15} /> Tambah
